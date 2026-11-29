@@ -96,9 +96,8 @@ const projects = [
       { src: "assets/media/Project-HUMH_Video2.mp4", alt: "Humh animation video 2", type: "video", layout: "wide", width: 1920, height: 1080 },
       { src: "assets/media/Project-Humh-01.webp", alt: "Humh printed visual identity", width: 1920, height: 1464 },
       { src: "assets/media/Project-Humh-02.webp?v=20261118", alt: "Humh sound visualisation study 2", layout: "wide", width: 2797, height: 922, mobileScroll: true },
-      { src: "assets/media/Project-Humh-03.webp", alt: "Humh sound visualisation study 3", layout: "wide", width: 2797, height: 947, mobileScroll: true },
       { src: "assets/media/Project-HUMH_Video1.MOV", alt: "Humh animation video 1", type: "video", layout: "narrow", width: 480, height: 848 },
-      { src: "assets/media/Project-Humh-04.webp?v=20261118", alt: "Humh panoramic sound visualisation 4", layout: "panoramic", width: 13144, height: 1432 },
+      { src: "/assets/media/Project-Humh-04.webp?v=20261129", alt: "Humh panoramic sound visualisation 4", layout: "panoramic", width: 14999, height: 1373 },
       { src: "assets/media/Project-Humh-05.webp", alt: "Humh visual identity image 5", layout: "wide", width: 1920, height: 1080 },
       { src: "assets/media/Project-Humh-06.webp", alt: "Humh panoramic sound visualisation 6", layout: "panoramic", width: 5686, height: 1026 },
       { src: "assets/media/Project-Humh-07.webp", alt: "Humh visual identity image 7", width: 1565, height: 1080, mobileScroll: true },
@@ -237,7 +236,7 @@ const italianProjects = {
     desktopPapers: 'Crush Cocoa\nCrush Corn\nAlga Avorio\n<span class="desktop-nowrap">Crush Corn di Favini®</span>',
     description: "Esperimenti di visualizzazione del suono per l’identità visiva di una religione immaginaria basata sul culto delle vibrazioni. Prototipo e riproduzione digitale di un modello Blender che rappresenta le frequenze con le piastre di Chladni, tracciando motivi geometrici in base agli Hz della piastra vibrante.",
     colophon: "In collaborazione con Tommaso Antonelli, Marco Giavazzi e Pietro Andreetta\nIl progetto è stato curato per fini accademici\nTutti i contenuti sono coperti dai diritti dei rispettivi autori.\n@ Iuav 2025",
-    galleryAlt: ["Animazione Humh 2", "Identità visiva stampata Humh", "Studio di visualizzazione del suono Humh 2", "Studio di visualizzazione del suono Humh 3", "Animazione Humh 1", "Visualizzazione panoramica del suono Humh 4", "Immagine dell’identità visiva Humh 5", "Visualizzazione panoramica del suono Humh 6", "Immagine dell’identità visiva Humh 7", "Immagine dell’identità visiva Humh 8", "Animazione della visualizzazione Humh"]
+    galleryAlt: ["Animazione Humh 2", "Identità visiva stampata Humh", "Studio di visualizzazione del suono Humh 2", "Animazione Humh 1", "Visualizzazione panoramica del suono Humh 4", "Immagine dell’identità visiva Humh 5", "Visualizzazione panoramica del suono Humh 6", "Immagine dell’identità visiva Humh 7", "Immagine dell’identità visiva Humh 8", "Animazione della visualizzazione Humh"]
   },
   "food-route": {
     subtitle: "Logotipo e grafica per l’identità visiva di un ricettario tradizionale.",
@@ -370,8 +369,9 @@ function showCardArtwork(card, project, isProject) {
 }
 
 function mediaUrl(source) {
-  return location.protocol === "file:"
-    ? new URL(source.replace(/^\//, ""), location.href).href
+  if (location.protocol === "file:") return new URL(source.replace(/^\//, ""), location.href).href;
+  return source.startsWith("/")
+    ? new URL(source, location.origin).href
     : new URL(source.replace(/^assets\/media\//, ""), R2_MEDIA_BASE).href;
 }
 
@@ -464,6 +464,9 @@ window.addEventListener("wheel", () => {
 
 function observeMobilePanoramas(section) {
   const animations = new Map();
+  const defaultPanDistance = 24;
+  const defaultPanDuration = 1400;
+  const panoramaDuration = 3000;
   const stop = (figure, restore = false) => {
     const frame = animations.get(figure);
     if (frame === undefined) return;
@@ -478,15 +481,19 @@ function observeMobilePanoramas(section) {
         return;
       }
       if (reducedMotion.matches || target.scrollLeft > 1 || animations.has(target)) return;
-      const distance = Math.min(24, target.scrollWidth - target.clientWidth);
+      const availableDistance = target.scrollWidth - target.clientWidth;
+      const defaultDistance = Math.min(defaultPanDistance, availableDistance);
+      const isPanoramic = target.classList.contains("is-panoramic");
+      const distance = isPanoramic ? availableDistance : defaultDistance;
       if (distance <= 1) return;
+      const duration = isPanoramic ? panoramaDuration : defaultPanDuration;
       const start = performance.now();
       const animate = (now) => {
         if (reducedMotion.matches || !section.isConnected) {
           stop(target, true);
           return;
         }
-        const progress = Math.min(1, (now - start) / 1400);
+        const progress = Math.min(1, (now - start) / duration);
         const phase = progress < .5 ? progress * 2 : (1 - progress) * 2;
         target.scrollLeft = distance * (phase * phase * (3 - 2 * phase));
         if (progress < 1) animations.set(target, requestAnimationFrame(animate));
@@ -638,22 +645,37 @@ function positionWideHeroTrack() {
   track.style.setProperty("--hero-track-bottom", `${stage.getBoundingClientRect().height - trackTop - trackHeight}px`);
 }
 
+function positionHeroLinks() {
+  const heroLinks = heroContact.querySelector(".hero-links");
+  heroLinks.style.removeProperty("--contact-links-left");
+  if (mobileLayout.matches || stage.dataset.view !== "hero") return;
+  const emailRight = heroContact.querySelector(".contact-email").getBoundingClientRect().right;
+  const servicesLeft = heroContact.querySelector(":scope > p").getBoundingClientRect().left;
+  const linksBounds = heroLinks.getBoundingClientRect();
+  const contactLeft = heroContact.getBoundingClientRect().left;
+  const linksCenter = (emailRight + servicesLeft) / 2;
+  heroLinks.style.setProperty(
+    "--contact-links-left",
+    `${linksCenter - contactLeft - linksBounds.width / 2}px`
+  );
+}
+
 function updateHeroLayout() {
   cancelAnimationFrame(heroLayoutFrame);
   heroLayoutFrame = requestAnimationFrame(() => {
     if (mobileLayout.matches || stage.dataset.view !== "hero") {
       document.body.classList.remove("is-compact-hero", "is-footer-stacked");
+      heroContact.style.removeProperty("top");
+      heroContact.querySelector(".hero-links").style.removeProperty("--contact-links-left");
       return;
     }
-    heroContact.classList.remove("has-service-collision");
-    const emailRight = heroContact.querySelector(".contact-email").getBoundingClientRect().right;
-    const servicesLeft = heroContact.querySelector("p").getBoundingClientRect().left;
-    heroContact.classList.toggle("has-service-collision", emailRight + 24 > servicesLeft);
-    const clearance = heroContact.classList.contains("is-visible")
-      ? parseFloat(getComputedStyle(heroContact).top) + heroContact.getBoundingClientRect().height + 24
-      : 0;
-    stage.style.setProperty("--hero-contact-clearance", `${clearance}px`);
+    positionHeroLinks();
     const header = document.querySelector(".site-header").getBoundingClientRect();
+    const contactVisible = heroContact.classList.contains("is-visible");
+    const contactHeight = heroContact.getBoundingClientRect().height;
+    const captionTop = window.innerHeight * .4;
+    const contactTop = (header.bottom + captionTop - contactHeight) / 2;
+    const clearance = contactVisible ? contactTop + contactHeight + 8 : 0;
     const gutter = header.left;
     const footerWidth = window.innerWidth - 2 * gutter;
     const narrowAspect = matchMedia("(aspect-ratio < 16 / 9)").matches;
@@ -684,13 +706,15 @@ function updateHeroLayout() {
         project.credits, translation.credits]
         .some((value) => context.measureText(value).width > captionWidth);
     });
-    const captionTop = window.innerHeight * .4;
     const captionBottom = captionTop + 3 * parseFloat(captionStyle.lineHeight);
     const compact = stackFooter || captionOverflows
       || captionTop < Math.max(header.bottom + 24, clearance)
       || bioBounds.top - captionBottom - track.getBoundingClientRect().height < 48;
     document.body.classList.toggle("is-footer-stacked", stackFooter);
     document.body.classList.toggle("is-compact-hero", compact);
+    positionHeroLinks();
+    if (contactVisible && !compact) heroContact.style.top = `${contactTop}px`;
+    else heroContact.style.removeProperty("top");
     positionWideHeroTrack();
   });
 }
@@ -900,6 +924,7 @@ function setLanguage(nextLanguage) {
   mobileLanguage.textContent = language === "en" ? "it" : "en";
   mobileLanguage.setAttribute("aria-label", language === "en" ? "Italiano" : "English");
   document.querySelector(".site-nav").setAttribute("aria-label", text("Main navigation", "Navigazione principale"));
+  document.querySelector("[data-mobile-social-links]").setAttribute("aria-label", text("Social links", "Link social"));
   document.querySelector(".language-switch").setAttribute("aria-label", text("Language", "Lingua"));
   contactToggle.textContent = text("contact", "contatti");
   craneHeader.querySelector(".crane-controls").textContent = text("control with your cursor or arrow keys", "controlla con il cursore o le frecce");
@@ -908,8 +933,14 @@ function setLanguage(nextLanguage) {
   document.querySelector(".detail-back").setAttribute("aria-label", text("Close project and return to list", "Chiudi il progetto e torna alla lista"));
   document.querySelector(".project-cursor").textContent = text("close", "chiudi");
   heroContact.setAttribute("aria-label", text("Contact and services", "Contatti e servizi"));
+  heroContact.querySelector(".hero-links").setAttribute("aria-label", text("CV and social links", "CV e social network"));
   heroContact.querySelector("h2").textContent = text("Let’s get in touch!", "Per informazioni scrivimi!");
-  heroContact.querySelector("p").innerHTML = language === "en" ? englishServices : "<strong>Servizi:</strong><br>Grafica e animazione,<br>Identità visiva, Design editoriale,<br>Tipografia e Design dell’informazione.";
+  const cvLink = heroContact.querySelector("[data-cv-download]");
+  cvLink.textContent = text("Download my full CV", "Scarica il mio curriculum");
+  const cvFilename = language === "en" ? "CV_ENG_AndreaPintauro.pdf" : "CV_AndreaPintauro.pdf";
+  cvLink.href = `/${cvFilename}`;
+  cvLink.download = cvFilename;
+  heroContact.querySelector("p").innerHTML = language === "en" ? englishServices : "<strong>Servizi:</strong><br>Grafica e Motion Design,<br>Design editoriale,<br>Video editing e animazione,<br>Tipografia e Design dell’informazione.";
   track.setAttribute("aria-label", text("Selected projects", "Progetti selezionati"));
   const bio = document.querySelector(".footer-bio");
   bio.classList.toggle("is-translated", language === "it");

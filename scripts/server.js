@@ -14,6 +14,7 @@ const types = {
   ".webp": "image/webp",
   ".gif": "image/gif",
   ".png": "image/png",
+  ".pdf": "application/pdf",
   ".ttf": "font/ttf",
   ".mp4": "video/mp4",
   ".mov": "video/quicktime"

@@ -86,7 +86,7 @@ button:focus-visible, a:focus-visible { outline: 1px solid currentColor; outline
 .language-switch button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .15em; }
 .mobile-language { display: none; }
 
-.mobile-info, .mobile-footer-heading { display: none; }
+.mobile-info, .mobile-footer-heading, .mobile-social-links { display: none; }
 
 .site-nav a, .text-link { transition: opacity .25s ease; }
 
@@ -362,7 +362,7 @@ body.is-in-project .detail-back { display: block; }
 
 .stage[data-view="project"][data-project="dish-list"] .detail-gallery figure:nth-child(5),
 .stage[data-view="project"][data-project="entre-panes"] .detail-gallery figure:nth-child(6),
-.stage[data-view="project"][data-project="humh"] .detail-gallery figure:nth-child(11) {
+.stage[data-view="project"][data-project="humh"] .detail-gallery figure:nth-child(10) {
   padding-top: 100px;
 }
 
@@ -405,7 +405,6 @@ body.is-in-project .detail-back { display: block; }
 }
 
 .stage[data-view="project"][data-project="humh"] .detail-gallery img[src*="Project-Humh-02.webp"],
-.stage[data-view="project"][data-project="humh"] .detail-gallery img[src*="Project-Humh-03.webp"],
 .stage[data-view="project"][data-project="humh"] .detail-gallery img[src*="Project-Humh-07.webp"],
 .stage[data-view="project"][data-project="humh"] .detail-gallery img[src*="Project-Humh-08.webp"] {
   width: 120%;

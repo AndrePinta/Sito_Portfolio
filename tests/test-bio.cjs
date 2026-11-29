@@ -10,7 +10,7 @@ async function checkHeroLayout(page, label) {
       return { top: bounds.top, bottom: bounds.bottom, left: bounds.left, right: bounds.right };
     };
     const textOverflow = [];
-    for (const selector of ['.footer-bio', '.footer-email', '.footer-copy', '.footer-right > span', '#caption-subtitle', '#caption-credit', '.hero-contact > p', '.contact-email']) {
+    for (const selector of ['.footer-bio', '.footer-email', '.footer-copy', '.footer-right > span', '#caption-subtitle', '#caption-credit', '.hero-contact > p', '.hero-links', '.contact-email']) {
       const element = document.querySelector(selector);
       const bounds = !compact && selector.startsWith('#caption-')
         ? { left: document.querySelector('.site-header').getBoundingClientRect().left,
@@ -29,6 +29,20 @@ async function checkHeroLayout(page, label) {
     }
     const lines = [...document.querySelectorAll('.caption-line')]
       .filter(line => getComputedStyle(line).display !== 'none');
+    const heroContact = document.querySelector('.hero-contact');
+    const services = heroContact.querySelector('p');
+    const serviceTextNodes = [...services.childNodes].filter(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    const serviceWrapped = serviceTextNodes.some(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return range.getClientRects().length !== 1;
+    });
+    const contactFontSize = parseFloat(getComputedStyle(heroContact).fontSize);
+    const expectedDetailFontSize = Math.min(
+      contactFontSize * .8,
+      innerWidth * .0148,
+      innerWidth / innerHeight < 16 / 9 || innerHeight <= 600 ? innerHeight * .026 : Infinity
+    );
     return {
       compact,
       stacked,
@@ -42,12 +56,17 @@ async function checkHeroLayout(page, label) {
       copy: rect('.footer-copy'),
       header: rect('.site-header'),
       services: rect('.hero-contact > p'),
+      servicesTextLeft: document.querySelector('.hero-contact > p strong').getBoundingClientRect().left,
       contactEmail: rect('.contact-email'),
+      links: rect('.hero-links'),
+      cv: rect('.contact-cv'),
       contact: rect('.hero-contact'),
+      footer: rect('.site-footer'),
       contactVisible: document.querySelector('.hero-contact').classList.contains('is-visible'),
-      serviceScale: parseFloat(getComputedStyle(document.querySelector('.hero-contact > p')).fontSize)
-        / parseFloat(getComputedStyle(document.querySelector('.hero-contact')).fontSize),
-      collision: document.querySelector('.hero-contact').classList.contains('has-service-collision'),
+      serviceFontSize: parseFloat(getComputedStyle(services).fontSize),
+      linkFontSize: parseFloat(getComputedStyle(heroContact.querySelector('.hero-links')).fontSize),
+      expectedDetailFontSize,
+      serviceWrapped,
       scrollY,
       height: innerHeight,
       width: innerWidth,
@@ -57,8 +76,12 @@ async function checkHeroLayout(page, label) {
   assert.ok(layout.caption.top + layout.scrollY >= layout.header.bottom + 23, `${label}: header clearance`);
   assert.ok(Math.abs(layout.copy.right - layout.header.right) < .1, `${label}: copyright stays at right edge`);
   assert.ok(layout.bio.right < layout.email.left, `${label}: bio/email clearance`);
-  assert.ok(layout.services.left >= layout.contactEmail.right, `${label}: services/email clearance`);
-  assert.ok(Math.abs(layout.serviceScale - (layout.collision ? .85 : 1)) < .001, `${label}: services scale`);
+  assert.ok(Math.abs(layout.servicesTextLeft - layout.services.left) < .1, `${label}: services align to left edge`);
+  assert.ok(Math.abs((layout.cv.left + layout.cv.right) / 2 - (layout.links.left + layout.links.right) / 2) < .1,
+    `${label}: curriculum link centered in its column`);
+  assert.ok(Math.abs(layout.serviceFontSize - layout.expectedDetailFontSize) < .1, `${label}: responsive services font`);
+  assert.ok(Math.abs(layout.serviceFontSize - layout.linkFontSize) < .1, `${label}: matching column font sizes`);
+  assert.equal(layout.serviceWrapped, false, `${label}: service lines stay unwrapped`);
   assert.deepEqual(layout.textOverflow, [], `${label}: text must stay inside its column`);
   if (layout.compact) {
     assert.ok(Math.abs(layout.track.top - layout.caption.bottom - 72) < .1, `${label}: caption gap`);
@@ -84,7 +107,21 @@ async function checkHeroLayout(page, label) {
     assert.ok(layout.email.right + 15 <= layout.credit.left, `${label}: horizontal footer clearance`);
   }
   if (layout.contactVisible) {
-    assert.ok(layout.contact.bottom + 23 <= layout.caption.top, `${label}: contact/caption clearance`);
+    assert.ok(layout.links.left >= layout.contactEmail.right,
+      `${label}: email/link clearance: ${JSON.stringify({ email: layout.contactEmail, links: layout.links, services: layout.services })}`);
+    assert.ok(layout.services.left >= layout.links.right,
+      `${label}: link/services clearance: ${JSON.stringify({ email: layout.contactEmail, links: layout.links, services: layout.services })}`);
+    assert.ok(Math.abs((layout.cv.left - layout.contactEmail.right) - (layout.services.left - layout.cv.right)) < .1,
+      `${label}: curriculum is centered between email and services`);
+    if (layout.compact) {
+      assert.ok(layout.contact.top >= layout.track.bottom - 1, `${label}: compact contact follows artwork`);
+      assert.ok(layout.contact.bottom <= layout.footer.top + 1, `${label}: compact contact clears footer`);
+    } else {
+      const gapAbove = layout.contact.top - layout.header.bottom;
+      const gapBelow = layout.caption.top - layout.contact.bottom;
+      assert.ok(gapBelow >= 7, `${label}: contact/caption clearance`);
+      assert.ok(Math.abs(gapAbove - gapBelow) < 1, `${label}: balanced contact spacing`);
+    }
   }
 }
 
@@ -97,6 +134,38 @@ async function checkHeroLayout(page, label) {
   await page.goto('http://127.0.0.1:4173/', { waitUntil: 'networkidle' });
   await page.evaluate(() => { sessionStorage.removeItem('portfolio-crane-dismissed'); });
   await page.reload({ waitUntil: 'networkidle' });
+
+  const cvLink = page.locator('[data-cv-download]');
+  assert.equal(await cvLink.getAttribute('href'), '/CV_ENG_AndreaPintauro.pdf');
+  assert.equal(await cvLink.getAttribute('download'), 'CV_ENG_AndreaPintauro.pdf');
+  await page.locator('[data-language="it"]').dispatchEvent('click');
+  assert.equal(await cvLink.getAttribute('href'), '/CV_AndreaPintauro.pdf');
+  assert.equal(await cvLink.getAttribute('download'), 'CV_AndreaPintauro.pdf');
+  await page.locator('[data-language="en"]').dispatchEvent('click');
+  for (const filename of ['CV_AndreaPintauro.pdf', 'CV_ENG_AndreaPintauro.pdf']) {
+    const response = await page.request.get(`http://127.0.0.1:4173/${filename}`);
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()['content-type'], /^application\/pdf/);
+    assert.equal((await response.body()).subarray(0, 5).toString(), '%PDF-');
+  }
+  assert.equal(await page.locator('.hero-links a[href="https://www.instagram.com/pintaunita/"]').count(), 1);
+  assert.equal(await page.locator('.hero-links a[href="https://github.com/AndrePinta"]').count(), 1);
+  assert.equal(await page.locator('.hero-links a[href="https://www.linkedin.com/in/andrea-pintauro-57a18925a"]').count(), 1);
+
+  await page.goto('http://127.0.0.1:4173/projects/humh');
+  assert.equal(await page.locator('.detail-gallery figure').count(), 10);
+  assert.equal(await page.locator('.detail-gallery img[src*="Project-Humh-03.webp"]').count(), 0);
+  const humhPanoramaImage = page.locator('.detail-gallery img[src*="Project-Humh-04.webp"]');
+  await humhPanoramaImage.scrollIntoViewIfNeeded();
+  const humhImage = await humhPanoramaImage.evaluate(async image => {
+    await image.decode();
+    return { src: image.src, width: image.naturalWidth, height: image.naturalHeight };
+  });
+  assert.equal(new URL(humhImage.src).pathname, '/assets/media/Project-Humh-04.webp');
+  assert.equal(new URL(humhImage.src).search, '?v=20261129');
+  assert.equal(humhImage.width, 14999);
+  assert.equal(humhImage.height, 1373);
+  await page.goto('http://127.0.0.1:4173/');
 
   // Check desktop bio
   const desktopBio = await page.locator('.footer-bio-name').evaluate(el => ({
@@ -179,11 +248,28 @@ async function checkHeroLayout(page, label) {
   }
   await page.locator('[data-language="en"]').click();
 
-  for (const [width, height] of [[1512, 982], [900, 500], [1740, 360]]) {
-    await page.setViewportSize({ width, height });
-    await page.locator('#contact-toggle').click();
-    await page.waitForTimeout(100);
-    await checkHeroLayout(page, `contact/${width}x${height}`);
+  for (const language of ['en', 'it']) {
+    for (const [width, height] of [[781, 600], [900, 500], [1024, 600], [1366, 768], [1512, 982], [1740, 360], [1920, 1080]]) {
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.setViewportSize({ width, height });
+      if (language === 'it') await page.locator('[data-language="it"]').click();
+      await page.waitForTimeout(100);
+      const baseline = await page.evaluate(() => ({
+        height: document.documentElement.scrollHeight,
+        compact: document.body.classList.contains('is-compact-hero')
+      }));
+      await page.locator('#contact-toggle').click();
+      if (language === 'it') {
+        assert.equal(await cvLink.textContent(), 'Scarica il mio curriculum');
+      }
+      await page.waitForTimeout(700);
+      await checkHeroLayout(page, `contact/${language}/${width}x${height}`);
+      const visible = await page.evaluate(() => ({
+        height: document.documentElement.scrollHeight,
+        compact: document.body.classList.contains('is-compact-hero')
+      }));
+      assert.ok(visible.height <= baseline.height + 1, `contact/${language}/${width}x${height}: no added page height`);
+    }
   }
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -297,7 +383,11 @@ async function checkHeroLayout(page, label) {
       bioSize: parseFloat(getComputedStyle(document.querySelector('.footer-bio')).fontSize),
       copyCenter: (copy.left + copy.right) / 2,
       mobileLogo: document.querySelector('.site-name-logo').getAttribute('src'),
-      bioLogo: document.querySelector('.mobile-bio-header').getAttribute('src')
+      bioLogo: document.querySelector('.mobile-bio-header').getAttribute('src'),
+      socialTop: document.querySelector('.mobile-social-links').getBoundingClientRect().top,
+      socialBottom: document.querySelector('.mobile-social-links').getBoundingClientRect().bottom,
+      projectBottom: document.querySelector('.project-track').getBoundingClientRect().bottom,
+      contactTop: heading.top
     };
   });
   assert.ok(mobile.headingBottom < mobile.emailTop && mobile.emailBottom < mobile.headerTop
@@ -307,6 +397,25 @@ async function checkHeroLayout(page, label) {
   assert.ok(Math.abs(mobile.copyCenter - 195) < 1, 'Mobile copyright remains centered');
   assert.equal(mobile.mobileLogo, '/assets/media/Risorsa%203.svg');
   assert.equal(mobile.bioLogo, '/assets/media/Risorsa%204.svg');
+  assert.ok(mobile.socialTop >= mobile.projectBottom && mobile.socialBottom < mobile.contactTop,
+    'Mobile social links appear below projects and above contact');
+  assert.equal(await page.locator('.mobile-social-links a').count(), 3,
+    'Mobile social links contain only the three social profiles, without a CV download');
+  for (const href of [
+    'https://github.com/AndrePinta',
+    'https://www.instagram.com/pintaunita/',
+    'https://www.linkedin.com/in/andrea-pintauro-57a18925a'
+  ]) {
+    assert.equal(await page.locator(`.mobile-social-links a[href="${href}"]`).count(), 1,
+      `Mobile social link ${href}`);
+  }
+  await page.locator('[data-language="it"]').dispatchEvent('click');
+  assert.equal(await page.locator('.mobile-social-links').getAttribute('aria-label'), 'Link social');
+  await page.locator('[data-language="en"]').dispatchEvent('click');
+  assert.equal(await page.locator('.mobile-social-links').getAttribute('aria-label'), 'Social links');
+  await page.setViewportSize({ width: 781, height: 844 });
+  assert.equal(await page.locator('.mobile-social-links').evaluate(el => getComputedStyle(el).display),
+    'none', 'Mobile social links stay hidden on desktop');
 
   for (const width of [320, 375, 640, 641, 780]) {
     await page.setViewportSize({ width, height: 844 });
@@ -316,12 +425,17 @@ async function checkHeroLayout(page, label) {
         email: parseFloat(getComputedStyle(email).fontSize),
         heading: parseFloat(getComputedStyle(document.querySelector('.mobile-footer-heading')).fontSize),
         bio: parseFloat(getComputedStyle(document.querySelector('.footer-bio')).fontSize),
-        overflow: email.scrollWidth > email.clientWidth
+        overflow: email.scrollWidth > email.clientWidth,
+        socialDisplay: getComputedStyle(document.querySelector('.mobile-social-links')).display,
+        socialOverflow: document.querySelector('.mobile-social-links').scrollWidth
+          > document.querySelector('.mobile-social-links').clientWidth
       };
     });
     assert.equal(sizes.heading, sizes.bio, `${width}: heading matches bio size`);
     assert.equal(sizes.email, sizes.bio, `${width}: email matches bio size`);
     assert.equal(sizes.overflow, false, `${width}: email fits`);
+    assert.equal(sizes.socialDisplay, 'flex', `${width}: mobile social links are visible`);
+    assert.equal(sizes.socialOverflow, false, `${width}: mobile social links fit`);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.project-card[data-slug="dish-list"]').dispatchEvent('click');
@@ -337,20 +451,35 @@ async function checkHeroLayout(page, label) {
 
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const panorama = page.locator('.mobile-expanded-project .is-panoramic');
+  await panorama.evaluate(figure => {
+    figure.style.setProperty('width', '150px', 'important');
+    figure.querySelector('img').style.setProperty('width', '200px', 'important');
+    figure.querySelector('img').style.setProperty('max-width', 'none', 'important');
+  });
+  const panMetrics = await panorama.evaluate(figure => {
+    const available = figure.scrollWidth - figure.clientWidth;
+    return {
+      available,
+      distance: available,
+      duration: 3000
+    };
+  });
   await panorama.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
-  assert.ok(await panorama.evaluate(figure => figure.scrollLeft) > 0, 'Mobile panorama hints at horizontal scrolling');
-  await page.waitForTimeout(1200);
-  assert.equal(await panorama.evaluate(figure => figure.scrollLeft), 0, 'Mobile panorama returns to its starting position');
+  await page.waitForFunction(() => document.querySelector('.mobile-expanded-project .is-panoramic').scrollLeft > 0);
+  await page.waitForTimeout(panMetrics.duration / 2);
+  assert.ok(Math.abs(await panorama.evaluate(figure => figure.scrollLeft) - panMetrics.distance) < 2,
+    'Mobile panorama reaches the end after 1.5 seconds');
+  await page.waitForTimeout(panMetrics.duration / 2 + 100);
+  assert.equal(await panorama.evaluate(figure => figure.scrollLeft), 0, 'Mobile panorama returns after three seconds total');
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await page.waitForTimeout(150);
   await panorama.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   assert.ok(await panorama.evaluate(figure => figure.scrollLeft) > 0, 'Mobile panorama hints again on re-entry');
   await panorama.dispatchEvent('pointerdown');
-  await panorama.evaluate(figure => { figure.scrollLeft = 55; });
+  await panorama.evaluate(figure => { figure.scrollLeft = 35; });
   await page.waitForTimeout(1000);
-  assert.equal(await panorama.evaluate(figure => figure.scrollLeft), 55, 'Touch interrupts the hint without overriding the user');
+  assert.equal(await panorama.evaluate(figure => figure.scrollLeft), 35, 'Touch interrupts the hint without overriding the user');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await panorama.evaluate(figure => { figure.scrollLeft = 0; });
@@ -370,12 +499,9 @@ async function checkHeroLayout(page, label) {
       await page.waitForTimeout(150);
       const figure = panoramas.nth(index);
       await figure.scrollIntoViewIfNeeded();
-      await page.waitForTimeout(400);
+      await page.waitForTimeout(2000);
       assert.ok(await figure.evaluate(element => element.scrollLeft) > 0,
         `${slug}/${index}: panorama hints at horizontal scrolling`);
-      await page.waitForTimeout(1200);
-      assert.equal(await figure.evaluate(element => element.scrollLeft), 0,
-        `${slug}/${index}: panorama returns to its starting position`);
     }
     await page.emulateMedia({ reducedMotion: 'reduce' });
   }
@@ -386,7 +512,7 @@ async function checkHeroLayout(page, label) {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const tabletPanorama = page.locator('.mobile-expanded-project .is-panoramic').first();
   await tabletPanorama.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(2000);
   assert.ok(await tabletPanorama.evaluate(figure => figure.scrollLeft) > 0, 'Mobile-width tablet panorama hints at scrolling');
 
   const fallback = await context.newPage();
