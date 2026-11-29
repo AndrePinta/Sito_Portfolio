@@ -97,7 +97,7 @@ const projects = [
       { src: "assets/media/Project-Humh-01.webp", alt: "Humh printed visual identity", width: 1920, height: 1464 },
       { src: "assets/media/Project-Humh-02.webp?v=20261118", alt: "Humh sound visualisation study 2", layout: "wide", width: 2797, height: 922, mobileScroll: true },
       { src: "assets/media/Project-HUMH_Video1.MOV", alt: "Humh animation video 1", type: "video", layout: "narrow", width: 480, height: 848 },
-      { src: "/assets/media/Project-Humh-04.webp?v=20261129", alt: "Humh panoramic sound visualisation 4", layout: "panoramic", width: 14999, height: 1373 },
+      { src: "assets/media/Project-Humh-04.webp?v=20261129", alt: "Humh panoramic sound visualisation 4", layout: "panoramic", width: 13144, height: 1432 },
       { src: "assets/media/Project-Humh-05.webp", alt: "Humh visual identity image 5", layout: "wide", width: 1920, height: 1080 },
       { src: "assets/media/Project-Humh-06.webp", alt: "Humh panoramic sound visualisation 6", layout: "panoramic", width: 5686, height: 1026 },
       { src: "assets/media/Project-Humh-07.webp", alt: "Humh visual identity image 7", width: 1565, height: 1080, mobileScroll: true },
