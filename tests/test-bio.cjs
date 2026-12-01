@@ -378,27 +378,44 @@ async function checkHeroLayout(page, label) {
       emailTop: email.getBoundingClientRect().top,
       emailBottom: email.getBoundingClientRect().bottom,
       bioTop: bio.top,
+      bioBottom: bio.bottom,
       emailSize: parseFloat(getComputedStyle(email).fontSize),
       headingSize: parseFloat(getComputedStyle(document.querySelector('.mobile-footer-heading')).fontSize),
+      socialSize: parseFloat(getComputedStyle(document.querySelector('.mobile-social-links')).fontSize),
       bioSize: parseFloat(getComputedStyle(document.querySelector('.footer-bio')).fontSize),
       copyCenter: (copy.left + copy.right) / 2,
-      mobileLogo: document.querySelector('.site-name-logo').getAttribute('src'),
+      headerLogo: document.querySelector('.header-resource img').dataset.assetSource,
+      headerLogoDisplay: getComputedStyle(document.querySelector('.header-resource')).display,
+      headerLogoHeight: document.querySelector('.header-resource').getBoundingClientRect().height,
+      headerNavSize: parseFloat(getComputedStyle(document.querySelector('.site-nav')).fontSize),
+      mobileNameDisplay: getComputedStyle(document.querySelector('.site-name')).display,
       bioLogo: document.querySelector('.mobile-bio-header').getAttribute('src'),
       socialTop: document.querySelector('.mobile-social-links').getBoundingClientRect().top,
       socialBottom: document.querySelector('.mobile-social-links').getBoundingClientRect().bottom,
+      socialLinks: [...document.querySelectorAll('.mobile-social-links a')].map(link => {
+        const bounds = link.getBoundingClientRect();
+        return { left: bounds.left, right: bounds.right, center: (bounds.left + bounds.right) / 2 };
+      }),
       projectBottom: document.querySelector('.project-track').getBoundingClientRect().bottom,
       contactTop: heading.top
     };
   });
   assert.ok(mobile.headingBottom < mobile.emailTop && mobile.emailBottom < mobile.headerTop
-    && mobile.headerBottom < mobile.bioTop, 'Mobile heading/email/header/bio order');
-  assert.equal(mobile.emailSize, mobile.bioSize, 'Mobile email matches bio size');
-  assert.equal(mobile.headingSize, mobile.bioSize, 'Mobile heading matches bio size');
+    && mobile.headerBottom < mobile.socialTop && mobile.socialBottom < mobile.bioTop,
+    'Mobile contact, logo, social links and bio appear in order');
+  assert.equal(mobile.emailSize, mobile.socialSize, 'Mobile email matches social link size');
+  assert.equal(mobile.headingSize, mobile.socialSize, 'Mobile heading matches social link size');
+  assert.ok(Math.abs(mobile.socialLinks[0].left - 16) < 1, 'GitHub is aligned to the left');
+  assert.ok(Math.abs(mobile.socialLinks[1].center - 195) < 1, 'Instagram is centered');
+  assert.ok(Math.abs(mobile.socialLinks[2].right - 374) < 1, 'LinkedIn is aligned to the right');
   assert.ok(Math.abs(mobile.copyCenter - 195) < 1, 'Mobile copyright remains centered');
-  assert.equal(mobile.mobileLogo, '/assets/media/Risorsa%203.svg');
+  assert.equal(mobile.headerLogo, 'assets/media/Risorsa 5.svg');
+  assert.equal(mobile.headerLogoDisplay, 'block');
+  assert.ok(Math.abs(mobile.headerLogoHeight - mobile.headerNavSize * 3.15) < .1,
+    'Mobile header logo is 80% larger than before');
+  assert.equal(mobile.mobileNameDisplay, 'none');
   assert.equal(mobile.bioLogo, '/assets/media/Risorsa%204.svg');
-  assert.ok(mobile.socialTop >= mobile.projectBottom && mobile.socialBottom < mobile.contactTop,
-    'Mobile social links appear below projects and above contact');
+  assert.ok(mobile.socialTop >= mobile.projectBottom, 'Mobile social links appear below projects');
   assert.equal(await page.locator('.mobile-social-links a').count(), 3,
     'Mobile social links contain only the three social profiles, without a CV download');
   for (const href of [
@@ -419,11 +436,13 @@ async function checkHeroLayout(page, label) {
 
   for (const width of [320, 375, 640, 641, 780]) {
     await page.setViewportSize({ width, height: 844 });
+    await page.waitForTimeout(100);
     const sizes = await page.evaluate(() => {
       const email = document.querySelector('.footer-email');
       return {
         email: parseFloat(getComputedStyle(email).fontSize),
         heading: parseFloat(getComputedStyle(document.querySelector('.mobile-footer-heading')).fontSize),
+        social: parseFloat(getComputedStyle(document.querySelector('.mobile-social-links')).fontSize),
         bio: parseFloat(getComputedStyle(document.querySelector('.footer-bio')).fontSize),
         overflow: email.scrollWidth > email.clientWidth,
         socialDisplay: getComputedStyle(document.querySelector('.mobile-social-links')).display,
@@ -431,13 +450,79 @@ async function checkHeroLayout(page, label) {
           > document.querySelector('.mobile-social-links').clientWidth
       };
     });
-    assert.equal(sizes.heading, sizes.bio, `${width}: heading matches bio size`);
-    assert.equal(sizes.email, sizes.bio, `${width}: email matches bio size`);
+    assert.equal(sizes.heading, sizes.email, `${width}: heading and email match`);
+    assert.equal(sizes.heading, sizes.social, `${width}: contact and social links share a size`);
     assert.equal(sizes.overflow, false, `${width}: email fits`);
-    assert.equal(sizes.socialDisplay, 'flex', `${width}: mobile social links are visible`);
+    assert.equal(sizes.socialDisplay, width <= 640 ? 'grid' : 'flex',
+      `${width}: mobile social links are visible`);
     assert.equal(sizes.socialOverflow, false, `${width}: mobile social links fit`);
+    if (width <= 640) {
+      const positions = await page.locator('.mobile-social-links').evaluate(nav => {
+        const bounds = nav.getBoundingClientRect();
+        return {
+          left: bounds.left,
+          right: bounds.right,
+          center: (bounds.left + bounds.right) / 2,
+          links: [...nav.querySelectorAll('a')].map(link => {
+            const linkBounds = link.getBoundingClientRect();
+            return { left: linkBounds.left, right: linkBounds.right, center: (linkBounds.left + linkBounds.right) / 2 };
+          })
+        };
+      });
+      assert.ok(Math.abs(positions.links[0].left - positions.left) < 1, `${width}: GitHub is left aligned`);
+      assert.ok(Math.abs(positions.links[1].center - positions.center) < 1, `${width}: Instagram is centered`);
+      assert.ok(Math.abs(positions.links[2].right - positions.right) < 1, `${width}: LinkedIn is right aligned`);
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('http://127.0.0.1:4173/');
+  await page.locator('.project-card[data-slug="dish-list"]').click();
+  await page.waitForTimeout(150);
+  await page.locator('.project-card[data-slug="serenissima"]').click();
+  await page.waitForTimeout(150);
+  await page.locator('.project-card[data-slug="humh"]').click();
+  const projectAnimation = await page.evaluate(async () => {
+    let maxSections = 0;
+    let maxAnimatingSections = 0;
+    let maxFocusStep = 0;
+    let previousFocus;
+    const start = performance.now();
+    while (performance.now() - start < 2000) {
+      const sections = [...document.querySelectorAll('.mobile-expanded-project')];
+      maxSections = Math.max(maxSections, sections.length);
+      maxAnimatingSections = Math.max(maxAnimatingSections, sections.filter(section =>
+        section.getAnimations().some(animation => animation.playState === 'running')
+      ).length);
+      const card = document.querySelector('.project-card[data-slug="humh"]').getBoundingClientRect();
+      const focus = card.top + card.height / 2;
+      if (previousFocus !== undefined) maxFocusStep = Math.max(maxFocusStep, Math.abs(focus - previousFocus));
+      previousFocus = focus;
+      await new Promise(requestAnimationFrame);
+    }
+    const firstFigure = document.querySelector('.mobile-expanded-project .mobile-overlay-figure').getBoundingClientRect();
+    return {
+      maxSections,
+      maxAnimatingSections,
+      finalProject: document.querySelector('.mobile-expanded-project')?.dataset.project,
+      expanded: document.querySelector('.mobile-expanded-project')?.classList.contains('is-expanded'),
+      maxFocusStep,
+      firstFigureTop: firstFigure.top
+    };
+  });
+  assert.equal(projectAnimation.maxSections, 1, 'Mobile project switches serialize closing and opening');
+  assert.ok(projectAnimation.maxAnimatingSections <= 1, 'Only one mobile project section animates at a time');
+  assert.equal(projectAnimation.finalProject, 'humh', 'The latest mobile project selection wins');
+  assert.equal(projectAnimation.expanded, true, 'The latest mobile project finishes opening');
+  assert.ok(projectAnimation.firstFigureTop >= 844 * .65
+    && projectAnimation.firstFigureTop <= 844 * .75 + 1,
+  'Opening a mobile project reveals the first artwork near the bottom of the viewport');
+  assert.ok(projectAnimation.maxFocusStep < 16,
+    `The selected project moves without frame jumps (${projectAnimation.maxFocusStep}px max)`);
+  await page.locator('.project-card[data-slug="humh"]').dispatchEvent('click');
+  await page.waitForTimeout(900);
+  assert.equal(await page.locator('.mobile-expanded-project').count(), 0, 'Mobile project closes cleanly');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.locator('.project-card[data-slug="dish-list"]').dispatchEvent('click');
   await page.waitForTimeout(100);
   const dishSpacing = await page.locator('.mobile-expanded-project .is-panoramic').evaluate(figure => ({

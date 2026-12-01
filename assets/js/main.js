@@ -275,7 +275,10 @@ let routeVersion = 0;
 let contactTimer;
 let mobileExpandedProject = null;
 let mobileExpandedCard = null;
+let mobileClosingProject = null;
+let pendingMobileProject = null;
 let mobileCenterFrame;
+let mobileCenterScrollStyles;
 let stopMobilePanoramaHints;
 const cardArtwork = new WeakMap();
 const detailCopyObserver = new ResizeObserver((entries) => {
@@ -435,31 +438,59 @@ function makeMobileProjectImage(item, project, index) {
   return figure;
 }
 
-function centerMobileCard(card, startCenter, showFirstImage = false) {
+function cancelMobileCentering() {
   cancelAnimationFrame(mobileCenterFrame);
+  mobileCenterFrame = null;
+  if (!mobileCenterScrollStyles) return;
+  document.documentElement.style.scrollBehavior = mobileCenterScrollStyles.scrollBehavior;
+  document.documentElement.style.overflowAnchor = mobileCenterScrollStyles.overflowAnchor;
+  mobileCenterScrollStyles = null;
+}
+
+function centerMobileCard(card, startCenter, endCenter = window.innerHeight / 2) {
+  cancelMobileCentering();
+  const rootStyle = document.documentElement.style;
+  mobileCenterScrollStyles = {
+    scrollBehavior: rootStyle.scrollBehavior,
+    overflowAnchor: rootStyle.overflowAnchor
+  };
+  rootStyle.scrollBehavior = "auto";
+  rootStyle.overflowAnchor = "none";
   const duration = reducedMotion.matches ? 0 : 850;
   const startTime = performance.now();
   function update(now) {
-    if (!mobileLayout.matches) return;
+    if (!mobileLayout.matches) {
+      cancelMobileCentering();
+      return;
+    }
     const progress = duration ? Math.min(1, (now - startTime) / duration) : 1;
     const eased = 1 - Math.pow(1 - progress, 3);
     const bounds = card.getBoundingClientRect();
-    const endCenter = (window.innerHeight - (showFirstImage ? bounds.height : 0)) / 2;
     const targetCenter = startCenter + (endCenter - startCenter) * eased;
     window.scrollBy({ top: bounds.top + bounds.height / 2 - targetCenter, behavior: "instant" });
     const transitioning = [...track.querySelectorAll(".mobile-expanded-project")].some((section) =>
       section.getAnimations().some((animation) => animation.playState === "running")
     );
     if (progress < 1 || transitioning) mobileCenterFrame = requestAnimationFrame(update);
+    else cancelMobileCentering();
   }
   mobileCenterFrame = requestAnimationFrame(update);
 }
 
+function mobileProjectFocusCenter(card, expanded) {
+  const firstFigure = expanded.querySelector(".mobile-overlay-figure");
+  if (!firstFigure) return window.innerHeight / 2;
+  const bounds = card.getBoundingClientRect();
+  const cardCenter = bounds.top + bounds.height / 2;
+  const figureOffset = firstFigure.getBoundingClientRect().top - cardCenter;
+  return Math.min(window.innerHeight / 2, window.innerHeight * .75 - figureOffset);
+}
+
 window.addEventListener("pointerdown", () => {
-  if (mobileLayout.matches) cancelAnimationFrame(mobileCenterFrame);
+  if (mobileLayout.matches) cancelMobileCentering();
 }, { passive: true });
 window.addEventListener("wheel", () => {
-  if (mobileLayout.matches) cancelAnimationFrame(mobileCenterFrame);
+  if (mobileLayout.matches) cancelMobileCentering();
 }, { passive: true });
 
 function observeMobilePanoramas(section) {
@@ -516,16 +547,26 @@ function observeMobilePanoramas(section) {
   };
 }
 
-function openMobileProject(project, card) {
+function openMobileProject(project, card, alreadyCentered = false) {
   if (!mobileLayout.matches) return;
-  const bounds = card.getBoundingClientRect();
-  const startCenter = bounds.top + bounds.height / 2;
   if (mobileExpandedCard === card) {
+    pendingMobileProject = null;
+    const bounds = card.getBoundingClientRect();
+    const startCenter = bounds.top + bounds.height / 2;
     closeMobileProject();
     centerMobileCard(card, startCenter);
     return;
   }
-  closeMobileProject();
+  if (mobileExpandedProject || mobileClosingProject) {
+    const bounds = card.getBoundingClientRect();
+    const startCenter = bounds.top + bounds.height / 2;
+    pendingMobileProject = { project, card, alreadyCentered: true };
+    if (mobileExpandedProject) closeMobileProject();
+    centerMobileCard(card, startCenter);
+    return;
+  }
+  const bounds = card.getBoundingClientRect();
+  const startCenter = bounds.top + bounds.height / 2;
   const projectImages = [
     ...(project.cover && project.cover !== project.heroCover
       ? [(project.gallery || []).find((item) => item.src === project.cover)
@@ -591,10 +632,16 @@ function openMobileProject(project, card) {
   });
   document.body.classList.add("is-mobile-project-open");
   updateDocument(project, "project");
-  centerMobileCard(card, startCenter, true);
+  const boundsAfterOpen = card.getBoundingClientRect();
+  centerMobileCard(
+    card,
+    alreadyCentered ? boundsAfterOpen.top + boundsAfterOpen.height / 2 : startCenter,
+    mobileProjectFocusCenter(card, expanded)
+  );
 }
 
 function closeMobileProject({ immediate = false, onClosed } = {}) {
+  if (immediate) pendingMobileProject = null;
   if (!mobileExpandedProject) {
     onClosed?.();
     return;
@@ -603,17 +650,26 @@ function closeMobileProject({ immediate = false, onClosed } = {}) {
   stopMobilePanoramaHints?.();
   stopMobilePanoramaHints = null;
   mobileExpandedProject = null;
+  mobileClosingProject = expanded;
   expanded.removeAttribute("id");
   expanded.inert = true;
   mobileExpandedCard?.setAttribute("aria-expanded", "false");
   mobileExpandedCard?.removeAttribute("aria-controls");
   mobileExpandedCard = null;
-  document.body.classList.remove("is-mobile-project-open");
-  updateDocument(null, "hero");
+  if (!pendingMobileProject) {
+    document.body.classList.remove("is-mobile-project-open");
+    updateDocument(null, "hero");
+  }
   const finish = () => {
     expanded.remove();
+    if (mobileClosingProject === expanded) mobileClosingProject = null;
     updateMobileInfo();
-    if (!mobileExpandedProject && mobileLayout.matches) onClosed?.();
+    if (!mobileExpandedProject && mobileLayout.matches) {
+      onClosed?.();
+      const pending = pendingMobileProject;
+      pendingMobileProject = null;
+      if (pending) openMobileProject(pending.project, pending.card, pending.alreadyCentered);
+    }
   };
   if (immediate || reducedMotion.matches || !expanded.classList.contains("is-expanded")) {
     finish();
@@ -1145,6 +1201,9 @@ mobileLayout.addEventListener("change", () => {
   if (!mobileLayout.matches) {
     closeMobileProject({ immediate: true });
     document.querySelectorAll(".mobile-expanded-project").forEach((section) => section.remove());
+    document.body.classList.remove("is-mobile-project-open");
+    mobileClosingProject = null;
+    pendingMobileProject = null;
   }
   updateMobileInfo();
   cards.forEach((card, index) => {
