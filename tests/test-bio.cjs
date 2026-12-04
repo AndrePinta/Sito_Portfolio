@@ -149,7 +149,7 @@ async function checkHeroLayout(page, label) {
     assert.equal((await response.body()).subarray(0, 5).toString(), '%PDF-');
   }
   assert.equal(await page.locator('.hero-links a[href="https://www.instagram.com/pintaunita/"]').count(), 1);
-  assert.equal(await page.locator('.hero-links a[href="https://github.com/AndrePinta"]').count(), 1);
+  assert.equal(await page.locator('.hero-links a[href="https://www.are.na/andrea-pintauro"]').count(), 1);
   assert.equal(await page.locator('.hero-links a[href="https://www.linkedin.com/in/andrea-pintauro-57a18925a"]').count(), 1);
 
   await page.goto('http://127.0.0.1:4173/projects/humh');
@@ -405,7 +405,7 @@ async function checkHeroLayout(page, label) {
     'Mobile contact, logo, social links and bio appear in order');
   assert.equal(mobile.emailSize, mobile.socialSize, 'Mobile email matches social link size');
   assert.equal(mobile.headingSize, mobile.socialSize, 'Mobile heading matches social link size');
-  assert.ok(Math.abs(mobile.socialLinks[0].left - 16) < 1, 'GitHub is aligned to the left');
+  assert.ok(Math.abs(mobile.socialLinks[0].left - 16) < 1, 'Are.na is aligned to the left');
   assert.ok(Math.abs(mobile.socialLinks[1].center - 195) < 1, 'Instagram is centered');
   assert.ok(Math.abs(mobile.socialLinks[2].right - 374) < 1, 'LinkedIn is aligned to the right');
   assert.ok(Math.abs(mobile.copyCenter - 195) < 1, 'Mobile copyright remains centered');
@@ -419,7 +419,7 @@ async function checkHeroLayout(page, label) {
   assert.equal(await page.locator('.mobile-social-links a').count(), 3,
     'Mobile social links contain only the three social profiles, without a CV download');
   for (const href of [
-    'https://github.com/AndrePinta',
+    'https://www.are.na/andrea-pintauro',
     'https://www.instagram.com/pintaunita/',
     'https://www.linkedin.com/in/andrea-pintauro-57a18925a'
   ]) {
@@ -469,7 +469,7 @@ async function checkHeroLayout(page, label) {
           })
         };
       });
-      assert.ok(Math.abs(positions.links[0].left - positions.left) < 1, `${width}: GitHub is left aligned`);
+      assert.ok(Math.abs(positions.links[0].left - positions.left) < 1, `${width}: Are.na is left aligned`);
       assert.ok(Math.abs(positions.links[1].center - positions.center) < 1, `${width}: Instagram is centered`);
       assert.ok(Math.abs(positions.links[2].right - positions.right) < 1, `${width}: LinkedIn is right aligned`);
     }
